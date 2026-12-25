@@ -94,7 +94,8 @@ class SimpleInsertContext : public InsertContext {
 public:
   SimpleInsertContext(SimpleLookupContext& lookup_context, SimpleHttpCache& cache)
       : dispatcher_(lookup_context.dispatcher()), key_(lookup_context.request().key()),
-        request_headers_(lookup_context.request().requestHeaders()),
+        request_headers_(Http::createHeaderMap<Http::RequestHeaderMapImpl>(
+            lookup_context.request().requestHeaders())),
         vary_allow_list_(lookup_context.request().varyAllowList()), cache_(cache) {}
 
   void post(InsertCallback cb, bool result) {
@@ -145,7 +146,7 @@ private:
     committed_ = true;
     if (VaryHeaderUtils::hasVary(*response_headers_)) {
       return cache_.varyInsert(key_, std::move(response_headers_), std::move(metadata_),
-                               body_.toString(), request_headers_, vary_allow_list_,
+                               body_.toString(), *request_headers_, vary_allow_list_,
                                std::move(trailers_));
     } else {
       return cache_.insert(key_, std::move(response_headers_), std::move(metadata_),
@@ -156,7 +157,9 @@ private:
   Event::Dispatcher& dispatcher_;
   std::shared_ptr<bool> cancelled_ = std::make_shared<bool>(false);
   Key key_;
-  const Http::RequestHeaderMap& request_headers_;
+  // Owned copy: the LookupContext owning the original request headers is released
+  // by the caller right after makeInsertContext() returns.
+  Http::RequestHeaderMapPtr request_headers_;
   const VaryAllowList& vary_allow_list_;
   Http::ResponseHeaderMapPtr response_headers_;
   ResponseMetadata metadata_;
